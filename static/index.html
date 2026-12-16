@@ -23,11 +23,13 @@ button:hover{filter:brightness(1.13)}button:disabled{opacity:.5;cursor:wait}.sec
 .loginbox input{display:block;width:100%;padding:12px;margin:16px 0;background:#0d1625;color:white;border:1px solid #485973;border-radius:8px}
 .loginbox button{width:100%}#status{color:#9eacc1;font-size:13px;margin:0 14px 13px}
 small{color:#a8b7cc} @media(max-width:800px){main{grid-template-columns:1fr;padding:12px}#conversation{height:54vh}header{padding:13px}}
+
+:root{color-scheme:dark;--bg:#212121;--side:#171717;--fg:#ececec;--line:#393939;--bubble:#303030}body.light{color-scheme:light;--bg:#fff;--side:#f5f5f5;--fg:#202020;--line:#ddd;--bubble:#eee}body{background:var(--bg);color:var(--fg)}header{position:sticky;top:0;z-index:2;background:var(--bg);border:0;margin-left:250px}main{margin-left:250px;max-width:none;display:block;padding:0 24px}.panel{background:transparent;border:0;max-width:850px;margin:auto}.panel h2{border-color:var(--line)}main>section:first-child>h2{display:none}#conversation{height:calc(100dvh - 205px);min-height:220px;padding:28px 8px}.msg.assistant{background:transparent;max-width:100%;padding-left:0}.msg.user{background:var(--bubble);color:var(--fg)}.composer{border:1px solid var(--line);border-radius:26px;background:var(--bubble);align-items:flex-end}textarea{background:transparent;color:var(--fg);border:0;resize:none;outline:none}button{background:var(--fg);color:var(--bg);border-radius:20px}.secondary{background:var(--bubble);color:var(--fg)}#status{text-align:center;margin-top:10px}.sidebar{position:fixed;inset:0 auto 0 0;width:250px;background:var(--side);padding:20px 12px;overflow:auto;z-index:3}.sidebar button{display:block;width:100%;text-align:left;background:transparent;color:var(--fg);font-weight:500;margin:4px 0}.sidebar button:hover{background:var(--bubble)}.sidebar h3{padding:0 12px;font-size:19px}.sidebar small{display:block;padding:12px}.sidebar .active{background:var(--bubble)}.hidden{display:none!important}#pluginPanel{padding:24px 0}.plugin{border:1px solid var(--line);border-radius:14px;padding:18px;margin:12px 0}.plugin p{color:inherit;opacity:.75}.proposal{border-color:var(--line)}@media(max-width:800px){.sidebar{position:static;width:auto;display:flex;flex-wrap:wrap;padding:6px}.sidebar h3,.sidebar small{display:none}.sidebar button{width:auto;font-size:12px;padding:8px}header,main{margin-left:0}main{padding:0 12px}#conversation{height:calc(100dvh - 270px)}}
 </style></head><body>
 <div id="login"><div class="loginbox"><h2>🤖 Minha IA</h2><p class="muted">Entre com a senha configurada na sua VPS. A senha permanece apenas na memória desta aba.</p>
 <input type="password" id="password" placeholder="Senha do painel" autocomplete="current-password">
 <button id="enter">Entrar no painel</button><p id="error" style="color:#ff9c9c"></p></div></div>
-<header><div><h1>🤖 Minha IA</h1><span id="model">Pesquisa web • GitHub • Ollama</span></div><button class="secondary" id="logout">Sair</button></header>
+<nav class="sidebar" id="nav"><h3>Minha IA</h3><button id="newChat">＋ Nova conversa</button><button data-view="chat">◉ Chat</button><button data-view="git">⌘ GitHub</button><button data-view="media">▧ Imagens e vídeos</button><button data-view="plugins">⚙ Plugins</button><button id="theme">◐ Alterar tema</button><small>IA local · acesso privado</small></nav><header><div><h1>🤖 Minha IA</h1><span id="model">Pesquisa web • GitHub • Ollama</span></div><button class="secondary" id="logout">Sair</button></header>
 <main><section class="panel"><h2>Conversa com sua IA</h2><div id="conversation"><div class="msg assistant">Olá! Posso pesquisar na internet, ler seus repositórios autorizados e propor alterações no GitHub. Toda gravação precisa da sua aprovação.</div></div>
 <div class="composer"><textarea id="question" placeholder="Ex.: Leia o README.md de TFERRE21/IA e proponha melhorias..."></textarea><button id="send">Enviar</button></div><p id="status">Pronto para conversar.</p></section>
 <aside class="panel"><h2>Alterações no GitHub <button class="secondary" id="refresh" style="float:right;padding:4px 9px">Atualizar</button></h2>
@@ -48,7 +50,7 @@ small{color:#a8b7cc} @media(max-width:800px){main{grid-template-columns:1fr;padd
 </div>
 <textarea id="mprompt" placeholder="Descreva a imagem ou as cenas do vídeo..." style="width:100%;min-height:85px"></textarea>
 <div><button id="mstart">Gerar mídia</button> <button class="secondary" id="mrefresh">Atualizar fila</button></div>
-<div id="mjobs"></div></div></section></main>
+<div id="mjobs"></div></div></section><section class="panel hidden" id="pluginPanel"><h2>Plugins e integrações</h2><div class="plugin"><strong>GitHub</strong><p>Repositórios autorizados e propostas com aprovação.</p><button data-view="git">Abrir GitHub</button></div><div class="plugin"><strong>Pesquisa web</strong><p>Requer SEARXNG_URL configurada no servidor. Solicite uma pesquisa no chat.</p><button data-view="chat">Abrir chat</button></div><div class="plugin"><strong>ComfyUI</strong><p>Imagens e vídeos; requer motor externo configurado.</p><button data-view="media">Abrir estúdio</button></div><div class="plugin"><strong>Gmail · Drive · Calendar · Documentos</strong><p>Integrações ainda não implementadas.</p></div></section></main>
 <script>
 let password="", history=[];
 const $=id=>document.getElementById(id);
@@ -153,4 +155,13 @@ document.getElementById("mstart").onclick=async()=>{
 };
 document.getElementById("enter").onclick=async()=>{await login();if(password)refreshMedia()};
 setInterval(()=>{if(password)refreshMedia()},8000);
+</script><script>
+const views={chat:document.querySelector("main>section"),git:document.querySelector("main>aside"),media:document.querySelectorAll("main>section")[1],plugins:$("pluginPanel")};
+function showView(key){for(const [name,el] of Object.entries(views))el.classList.toggle("hidden",name!==key);document.querySelectorAll("#nav [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===key));if(password&&key==="git")refresh();if(password&&key==="media")refreshMedia()}
+document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>showView(b.dataset.view));
+$("newChat").onclick=()=>{if($("send").disabled)return;history=[];$("conversation").replaceChildren();message("assistant","Como posso ajudar você hoje?");showView("chat");$("question").focus()};
+$("theme").onclick=()=>{document.body.classList.toggle("light");try{localStorage.setItem("ia-theme",document.body.classList.contains("light")?"light":"dark")}catch{}};
+try{document.body.classList.toggle("light",localStorage.getItem("ia-theme")==="light")}catch{}
+const originalLogout=$("logout").onclick;$("logout").onclick=()=>{originalLogout();$("conversation").replaceChildren();$("proposals").replaceChildren();$("mjobs").replaceChildren();$("question").value="";showView("chat")};
+showView("chat");
 </script></body></html>
