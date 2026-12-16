@@ -8,7 +8,7 @@ const GHTOKEN=process.env.GITHUB_TOKEN||"";
 const ALLOWED=(process.env.GITHUB_ALLOWED_REPOS||"TFERRE21/IA").split(",").map(s=>s.trim()).filter(Boolean);
 const OLLAMA=(process.env.OLLAMA_URL||"http://minha-ia-ollama:11434").replace(/\/$/,"");
 const MODEL=process.env.OLLAMA_MODEL||"qwen2.5:3b";
-const SEARCH=(process.env.SEARXNG_URL||"").replace(/\/$/,"");
+const SEARCH=(process.env.SEARXNG_URL||"http://minha-ia-searxng:8080").replace(/\/$/,"");
 const COMFY=(process.env.COMFYUI_URL||"").replace(/\/$/,"");
 const CKPT=process.env.COMFYUI_CHECKPOINT||"";
 const DATA=process.env.DATA_DIR||path.join(process.cwd(),".data");
@@ -148,6 +148,16 @@ async function route(req,res){
  if(!PASS||PASS==="troque-por-uma-senha-longa-e-unica")return reply(res,503,{detail:"Configure PANEL_PASSWORD nas variáveis do container"});
  if(!authenticated(req)){res.setHeader("WWW-Authenticate",'Basic realm="Minha IA"');return reply(res,401,{detail:"Senha incorreta"})}
  if(p==="/api/config"&&req.method==="GET")return reply(res,200,{model:MODEL,repositories:ALLOWED});
+ if(p==="/api/plugins"&&req.method==="GET"){
+ const check=async(fn)=>{try{return await fn()?"conectado":"indisponível"}catch{return "indisponível"}};
+ const [ollama,web,git,media]=await Promise.all([
+ check(async()=>{const r=await fetch(OLLAMA+"/api/tags",{signal:AbortSignal.timeout(5000)});return r.ok&&(await r.json()).models.some(m=>m.name===MODEL)}),
+ check(async()=>{const d=await webSearch("Brasil");return d.results.length>0}),
+ GHTOKEN?check(async()=>!!(await github("GET",ALLOWED[0],""))):"não configurado",
+ mediaStatus()
+ ]);
+ return reply(res,200,{ollama,web,git,media:media.online&&media.configured?"conectado":"não configurado ou indisponível"});
+ }
  if(p==="/api/chat"&&req.method==="POST")return reply(res,200,await chat(await body(req)));
  if(p==="/api/proposals"&&req.method==="GET")return reply(res,200,{items:proposals.slice(0,30)});
  const prop=p.match(/^\/api\/proposals\/([a-z0-9-]+)\/(approve|reject)$/);
