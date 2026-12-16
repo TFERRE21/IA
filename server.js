@@ -16,6 +16,9 @@ fs.mkdirSync(DATA,{recursive:true,mode:0o700});
 const proposedFile=path.join(DATA,"proposals.json"),jobsFile=path.join(DATA,"media-jobs.json");
 function load(filename){try{return JSON.parse(fs.readFileSync(filename,"utf8"))}catch{return []}}
 let proposals=load(proposedFile),jobs=load(jobsFile);
+const conversationsFile=path.join(DATA,"conversations.json");
+let conversations=fs.existsSync(conversationsFile)?JSON.parse(fs.readFileSync(conversationsFile,"utf8")):[];
+function persistConversation(item){const next=[item,...conversations.filter(x=>x.id!==item.id)];save(conversationsFile,next);conversations=next;}
 for(const j of jobs)if(j.status==="running"){j.status="failed";j.error="A aplicação reiniciou durante a geração; envie novamente."}
 function save(filename,items){const p=filename+".tmp";fs.writeFileSync(p,JSON.stringify(items),{mode:0o600});fs.renameSync(p,filename)}
 function reply(res,code,obj){const data=Buffer.from(JSON.stringify(obj));res.writeHead(code,{"content-type":"application/json; charset=utf-8","content-length":data.length,"cache-control":"no-store","x-content-type-options":"nosniff"});res.end(data)}
@@ -158,7 +161,22 @@ async function route(req,res){
  ]);
  return reply(res,200,{ollama,web,git,media:media.online&&media.configured?"conectado":"não configurado ou indisponível"});
  }
- if(p==="/api/chat"&&req.method==="POST")return reply(res,200,await chat(await body(req)));
+ if(p==="/api/conversations"&&req.method==="GET")return reply(res,200,{items:conversations.map(({id,title,updated})=>({id,title,updated}))});
+ const conv=p.match(/^\/api\/conversations\/([a-f0-9-]{36})$/);
+ if(conv&&req.method==="GET"){const item=conversations.find(x=>x.id===conv[1]);if(!item)fail("Conversa não encontrada",404);return reply(res,200,item)}
+ if(p==="/api/chat"&&req.method==="POST"){
+ const data=await body(req);
+ if(!data.conversationId)return reply(res,200,await chat(data));
+ const id=String(data.conversationId);if(!/^[a-f0-9-]{36}$/.test(id))fail("ID inválido");
+ const old=conversations.find(x=>x.id===id),message=String(data.message||"").trim();if(!message)fail("Mensagem vazia");
+ const previous=old?.messages||[];
+ const item={id,title:old?.title||message.slice(0,80),updated:Date.now(),messages:[...previous,{role:"user",content:message}]};
+ persistConversation(item);
+ const result=await chat({...data,history:previous.slice(-12)});
+ const latest=conversations.find(x=>x.id===id);
+ persistConversation({...latest,updated:Date.now(),messages:[...latest.messages,{role:"assistant",content:result.answer}]});
+ return reply(res,200,result);
+ }
  if(p==="/api/proposals"&&req.method==="GET")return reply(res,200,{items:proposals.slice(0,30)});
  const prop=p.match(/^\/api\/proposals\/([a-z0-9-]+)\/(approve|reject)$/);
  if(prop&&req.method==="POST"){
