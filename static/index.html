@@ -29,7 +29,7 @@ body.light .loginbox{background:#fff;color:#222;border-color:#ddd}body.light #lo
 <div id="login"><div class="loginbox"><h2>🤖 Minha IA</h2><p class="muted">Entre com a senha configurada na sua VPS. A senha permanece apenas na memória desta aba.</p>
 <input type="password" id="password" placeholder="Senha do painel" autocomplete="current-password">
 <button id="enter">Entrar no painel</button><p id="error" style="color:#ff9c9c"></p></div></div>
-<nav class="sidebar" id="nav"><h3>Minha IA</h3><button id="newChat">＋ Nova conversa</button><button data-view="chat">◉ Chat</button><button data-view="git">⌘ GitHub</button><button data-view="media">▧ Imagens e vídeos</button><button data-view="plugins">⚙ Plugins</button><button id="theme">◐ Alterar tema</button><small>IA local · acesso privado</small></nav><header><div><h1>🤖 Minha IA</h1><span id="model">Pesquisa web • GitHub • Ollama</span></div><button class="secondary" id="logout">Sair</button></header>
+<nav class="sidebar" id="nav"><h3>Minha IA</h3><button id="newChat">＋ Nova conversa</button><button data-view="chat">◉ Chat</button><button data-view="git">⌘ GitHub</button><button data-view="media">▧ Imagens e vídeos</button><button data-view="plugins">⚙ Plugins</button><button id="theme">◐ Alterar tema</button><div id="savedChats"><small>Suas conversas</small><div id="chatList"></div></div><small>IA local · acesso privado</small></nav><header><div><h1>🤖 Minha IA</h1><span id="model">Pesquisa web • GitHub • Ollama</span></div><button class="secondary" id="logout">Sair</button></header>
 <main><section class="panel"><h2>Conversa com sua IA</h2><div id="conversation"><div class="msg assistant">Como posso ajudar você hoje?</div></div>
 <div class="composer"><textarea id="question" placeholder="Pergunte qualquer coisa"></textarea><button id="send">↑</button></div><p id="status">Pronto para conversar.</p></section>
 <aside class="panel"><h2>Alterações no GitHub <button class="secondary" id="refresh" style="float:right;padding:4px 9px">Atualizar</button></h2>
@@ -52,7 +52,7 @@ body.light .loginbox{background:#fff;color:#222;border-color:#ddd}body.light #lo
 <div><button id="mstart">Gerar mídia</button> <button class="secondary" id="mrefresh">Atualizar fila</button></div>
 <div id="mjobs"></div></div></section><section class="panel hidden" id="pluginPanel"><h2>Plugins e integrações</h2><div class="plugin"><button id="testPlugins">Testar conexões</button><p id="pluginStatus" aria-live="polite">Clique para verificar os serviços.</p></div><div class="plugin"><strong>GitHub</strong><p>Repositórios autorizados e propostas com aprovação.</p><button data-view="git">Abrir GitHub</button></div><div class="plugin"><strong>Pesquisa web</strong><p>Requer SEARXNG_URL configurada no servidor. Solicite uma pesquisa no chat.</p><button data-view="chat">Abrir chat</button></div><div class="plugin"><strong>ComfyUI</strong><p>Imagens e vídeos; requer motor externo configurado.</p><button data-view="media">Abrir estúdio</button></div><div class="plugin"><strong>Gmail · Drive · Calendar · Documentos</strong><p>Integrações ainda não implementadas.</p></div></section></main>
 <script>
-let password="", history=[];
+let password="", history=[], conversationId=crypto.randomUUID();
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"");
 function api(path,opts={}){
@@ -68,7 +68,7 @@ async function login(){
   password=$("password").value;
   try{const cfg=await api("/api/config");$("login").style.display="none";$("password").value="";
     $("model").textContent="Modelo: "+cfg.model;$("repositories").textContent="Autorizados: "+(cfg.repositories.join(", ")||"nenhum");
-    refresh();
+    refresh(); await loadChats();
   }catch(e){password="";loginError(e)}
 }
 $("enter").onclick=login;$("password").addEventListener("keydown",e=>{if(e.key==="Enter")login()});
@@ -77,11 +77,11 @@ async function send(){
   let value=$("question").value.trim();if(!value)return;
   $("question").value="";message("user",value);$("send").disabled=true;$("status").textContent="A IA está trabalhando...";
   try{
-    const res=await api("/api/chat",{method:"POST",body:JSON.stringify({message:value,history})});
+    const res=await api("/api/chat",{method:"POST",body:JSON.stringify({message:value,history,conversationId})});
     message("assistant",res.answer);history.push({role:"user",content:value},{role:"assistant",content:res.answer});
     history=history.slice(-12);$("status").textContent="Concluído.";await refresh();
   }catch(e){message("assistant","Erro: "+e.message);$("status").textContent="Não foi possível executar a solicitação."}
-  finally{$("send").disabled=false}
+  finally{$("send").disabled=false;await loadChats()}
 }
 $("send").onclick=send;
 $("question").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});
@@ -159,10 +159,11 @@ setInterval(()=>{if(password)refreshMedia()},8000);
 const views={chat:document.querySelector("main>section"),git:document.querySelector("main>aside"),media:document.querySelectorAll("main>section")[1],plugins:$("pluginPanel")};
 function showView(key){for(const [name,el] of Object.entries(views))el.classList.toggle("hidden",name!==key);document.querySelectorAll("#nav [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===key));if(password&&key==="git")refresh();if(password&&key==="media")refreshMedia();if(password&&key==="plugins")testPlugins()}
 document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>showView(b.dataset.view));
-$("newChat").onclick=()=>{if($("send").disabled)return;history=[];$("conversation").replaceChildren();message("assistant","Como posso ajudar você hoje?");showView("chat");$("question").focus()};
+$("newChat").onclick=()=>{if($("send").disabled)return;history=[];conversationId=crypto.randomUUID();$("conversation").replaceChildren();message("assistant","Como posso ajudar você hoje?");showView("chat");$("question").focus()};
 $("theme").onclick=()=>{document.body.classList.toggle("light");try{localStorage.setItem("ia-theme",document.body.classList.contains("light")?"light":"dark")}catch{}};
 try{document.body.classList.toggle("light",localStorage.getItem("ia-theme")!=="dark")}catch{}
-const originalLogout=$("logout").onclick;$("logout").onclick=()=>{originalLogout();$("conversation").replaceChildren();$("proposals").replaceChildren();$("mjobs").replaceChildren();$("question").value="";showView("chat")};
+async function loadChats(){try{const d=await api("/api/conversations");const list=$("chatList");list.replaceChildren();for(const item of d.items){const b=document.createElement("button");b.textContent=item.title;b.title=item.title;b.style.cssText="overflow:hidden;text-overflow:ellipsis;white-space:nowrap";b.onclick=async()=>{if($("send").disabled)return;try{const saved=await api("/api/conversations/"+item.id);conversationId=saved.id;history=saved.messages;$("conversation").replaceChildren();for(const m of history)message(m.role,m.content);showView("chat")}catch(e){alert(e.message)}};list.append(b)}}catch(e){$("chatList").textContent="Histórico indisponível: "+e.message}}
+const originalLogout=$("logout").onclick;$("logout").onclick=()=>{originalLogout();conversationId=crypto.randomUUID();$("chatList").replaceChildren();$("conversation").replaceChildren();$("proposals").replaceChildren();$("mjobs").replaceChildren();$("question").value="";showView("chat")};
 async function testPlugins(){const el=$("pluginStatus");el.textContent="Verificando conexões...";$("testPlugins").disabled=true;try{const d=await api("/api/plugins");el.replaceChildren();for(const [label,key] of [["Ollama","ollama"],["Pesquisa web","web"],["GitHub","git"],["ComfyUI","media"]]){const p=document.createElement("p");p.textContent=label+": "+d[key];el.append(p)}}catch(e){el.textContent="Falha no diagnóstico: "+e.message}finally{$("testPlugins").disabled=false}}
 $("testPlugins").onclick=testPlugins;
 showView("chat");
