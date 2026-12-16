@@ -50,7 +50,7 @@ body.light .loginbox{background:#fff;color:#222;border-color:#ddd}body.light #lo
 </div>
 <textarea id="mprompt" placeholder="Descreva a imagem ou as cenas do vídeo..." style="width:100%;min-height:85px"></textarea>
 <div><button id="mstart">Gerar mídia</button> <button class="secondary" id="mrefresh">Atualizar fila</button></div>
-<div id="mjobs"></div></div></section><section class="panel hidden" id="pluginPanel"><h2>Plugins e integrações</h2><div class="plugin"><strong>GitHub</strong><p>Repositórios autorizados e propostas com aprovação.</p><button data-view="git">Abrir GitHub</button></div><div class="plugin"><strong>Pesquisa web</strong><p>Requer SEARXNG_URL configurada no servidor. Solicite uma pesquisa no chat.</p><button data-view="chat">Abrir chat</button></div><div class="plugin"><strong>ComfyUI</strong><p>Imagens e vídeos; requer motor externo configurado.</p><button data-view="media">Abrir estúdio</button></div><div class="plugin"><strong>Gmail · Drive · Calendar · Documentos</strong><p>Integrações ainda não implementadas.</p></div></section></main>
+<div id="mjobs"></div></div></section><section class="panel hidden" id="pluginPanel"><h2>Plugins e integrações</h2><div class="plugin"><button id="testPlugins">Testar conexões</button><p id="pluginStatus" aria-live="polite">Clique para verificar os serviços.</p></div><div class="plugin"><strong>GitHub</strong><p>Repositórios autorizados e propostas com aprovação.</p><button data-view="git">Abrir GitHub</button></div><div class="plugin"><strong>Pesquisa web</strong><p>Requer SEARXNG_URL configurada no servidor. Solicite uma pesquisa no chat.</p><button data-view="chat">Abrir chat</button></div><div class="plugin"><strong>ComfyUI</strong><p>Imagens e vídeos; requer motor externo configurado.</p><button data-view="media">Abrir estúdio</button></div><div class="plugin"><strong>Gmail · Drive · Calendar · Documentos</strong><p>Integrações ainda não implementadas.</p></div></section></main>
 <script>
 let password="", history=[];
 const $=id=>document.getElementById(id);
@@ -157,11 +157,13 @@ document.getElementById("enter").onclick=async()=>{await login();if(password)ref
 setInterval(()=>{if(password)refreshMedia()},8000);
 </script><script>
 const views={chat:document.querySelector("main>section"),git:document.querySelector("main>aside"),media:document.querySelectorAll("main>section")[1],plugins:$("pluginPanel")};
-function showView(key){for(const [name,el] of Object.entries(views))el.classList.toggle("hidden",name!==key);document.querySelectorAll("#nav [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===key));if(password&&key==="git")refresh();if(password&&key==="media")refreshMedia()}
+function showView(key){for(const [name,el] of Object.entries(views))el.classList.toggle("hidden",name!==key);document.querySelectorAll("#nav [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===key));if(password&&key==="git")refresh();if(password&&key==="media")refreshMedia();if(password&&key==="plugins")testPlugins()}
 document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>showView(b.dataset.view));
 $("newChat").onclick=()=>{if($("send").disabled)return;history=[];$("conversation").replaceChildren();message("assistant","Como posso ajudar você hoje?");showView("chat");$("question").focus()};
 $("theme").onclick=()=>{document.body.classList.toggle("light");try{localStorage.setItem("ia-theme",document.body.classList.contains("light")?"light":"dark")}catch{}};
 try{document.body.classList.toggle("light",localStorage.getItem("ia-theme")!=="dark")}catch{}
 const originalLogout=$("logout").onclick;$("logout").onclick=()=>{originalLogout();$("conversation").replaceChildren();$("proposals").replaceChildren();$("mjobs").replaceChildren();$("question").value="";showView("chat")};
+async function testPlugins(){const el=$("pluginStatus");el.textContent="Verificando conexões...";$("testPlugins").disabled=true;try{const d=await api("/api/plugins");el.replaceChildren();for(const [label,key] of [["Ollama","ollama"],["Pesquisa web","web"],["GitHub","git"],["ComfyUI","media"]]){const p=document.createElement("p");p.textContent=label+": "+d[key];el.append(p)}}catch(e){el.textContent="Falha no diagnóstico: "+e.message}finally{$("testPlugins").disabled=false}}
+$("testPlugins").onclick=testPlugins;
 showView("chat");
 </script></body></html>
